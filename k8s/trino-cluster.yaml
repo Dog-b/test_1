@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trino-coordinator
+  namespace: atm-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: trino
+      component: coordinator
+  template:
+    metadata:
+      labels:
+        app: trino
+        component: coordinator
+    spec:
+      containers:
+      - name: trino
+        image: trinodb/trino:432
+        ports:
+        - containerPort: 8080
+        volumeMounts:
+        - name: config
+          mountPath: /etc/trino
+      volumes:
+      - name: config
+        configMap:
+          name: trino-config
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-config
+  namespace: atm-platform
+data:
+  config.properties: |
+    coordinator=true
+    node-scheduler.include-coordinator=false
+    http-server.http.port=8080
+    discovery.uri=http://trino-coordinator:8080
+  catalog/iceberg.properties: |
+    connector.name=iceberg
+    iceberg.catalog.type=hadoop
+    iceberg.catalog.warehouse=s3a://iceberg/warehouse
+    hive.s3.endpoint=http://minio:9000
+    hive.s3.aws-access-key=minioadmin
+    hive.s3.aws-secret-key=minioadmin123
+    hive.s3.path-style-access=true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino-coordinator
+  namespace: atm-platform
+spec:
+  selector:
+    app: trino
+    component: coordinator
+  ports:
+  - port: 8080
+    targetPort: 8080
+  type: NodePort

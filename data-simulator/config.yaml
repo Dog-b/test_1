@@ -1,0 +1,32 @@
+kafka:
+  brokers:
+    - "localhost:9092"
+  topic: "radar-tracks"
+  topic_partitions: 3
+
+simulation:
+  rate: 10000
+  duration: 3600
+
+area:
+  lat_min: 39.4
+  lat_max: 40.4
+  lng_min: 115.9
+  lng_max: 116.9
+
+flights:
+  - flightId: "CA1234"
+    callsign: "Air China 1234"
+    airline: "Air China"
+  - flightId: "MU5678"
+    callsign: "China Eastern 5678"
+    airline: "China Eastern"
+  - flightId: "CZ9012"
+    callsign: "China Southern 9012"
+    airline: "China Southern"
+  - flightId: "HU3456"
+    callsign: "Hainan Airlines 3456"
+    airline: "Hainan Airlines"
+  - flightId: "ZH7890"
+    callsign: "Shenzhen Airlines 7890"
+    airline: "Shenzhen Airlines"

@@ -1,0 +1,180 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flink-jobmanager
+  namespace: atm-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: flink
+      component: jobmanager
+  template:
+    metadata:
+      labels:
+        app: flink
+        component: jobmanager
+    spec:
+      containers:
+      - name: jobmanager
+        image: flink:1.17-scala_2.12
+        args: ["jobmanager"]
+        ports:
+        - containerPort: 6123
+          name: rpc
+        - containerPort: 8081
+          name: ui
+        env:
+        - name: JOB_MANAGER_RPC_ADDRESS
+          value: flink-jobmanager
+        - name: FLINK_PROPERTIES
+          value: |
+            jobmanager.rpc.address: flink-jobmanager
+            jobmanager.heap.size: 2048m
+            taskmanager.heap.size: 4096m
+            taskmanager.numberOfTaskSlots: 2
+            parallelism.default: 4
+            state.backend: filesystem
+            state.checkpoints.dir: hdfs:///flink/checkpoints
+            state.savepoints.dir: hdfs:///flink/savepoints
+            execution.checkpointing.interval: 60000
+        resources:
+          requests:
+            cpu: "1"
+            memory: "2Gi"
+          limits:
+            cpu: "2"
+            memory: "4Gi"
+        readinessProbe:
+          httpGet:
+            path: /jobmanager/logs
+            port: ui
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        livenessProbe:
+          httpGet:
+            path: /jobmanager/logs
+            port: ui
+          initialDelaySeconds: 60
+          periodSeconds: 30
+        volumeMounts:
+        - name: flink-jars
+          mountPath: /opt/flink/usrlib
+        - name: flink-config
+          mountPath: /opt/flink/conf
+      volumes:
+      - name: flink-jars
+        persistentVolumeClaim:
+          claimName: flink-jars-pvc
+      - name: flink-config
+        configMap:
+          name: flink-config
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flink-taskmanager
+  namespace: atm-platform
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: flink
+      component: taskmanager
+  template:
+    metadata:
+      labels:
+        app: flink
+        component: taskmanager
+    spec:
+      containers:
+      - name: taskmanager
+        image: flink:1.17-scala_2.12
+        args: ["taskmanager"]
+        ports:
+        - containerPort: 6122
+          name: rpc
+        env:
+        - name: JOB_MANAGER_RPC_ADDRESS
+          value: flink-jobmanager
+        - name: FLINK_PROPERTIES
+          value: |
+            jobmanager.rpc.address: flink-jobmanager
+            taskmanager.heap.size: 4096m
+            taskmanager.numberOfTaskSlots: 2
+            parallelism.default: 4
+        resources:
+          requests:
+            cpu: "1"
+            memory: "4Gi"
+          limits:
+            cpu: "2"
+            memory: "8Gi"
+        readinessProbe:
+          tcpSocket:
+            port: rpc
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        livenessProbe:
+          tcpSocket:
+            port: rpc
+          initialDelaySeconds: 60
+          periodSeconds: 30
+        volumeMounts:
+        - name: flink-jars
+          mountPath: /opt/flink/usrlib
+      volumes:
+      - name: flink-jars
+        persistentVolumeClaim:
+          claimName: flink-jars-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: flink-jobmanager
+  namespace: atm-platform
+spec:
+  selector:
+    app: flink
+    component: jobmanager
+  ports:
+  - name: rpc
+    port: 6123
+    targetPort: rpc
+  - name: ui
+    port: 8081
+    targetPort: ui
+  type: ClusterIP
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: flink-jars-pvc
+  namespace: atm-platform
+spec:
+  accessModes:
+  - ReadWriteMany
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: flink-config
+  namespace: atm-platform
+data:
+  flink-conf.yaml: |
+    jobmanager.rpc.address: flink-jobmanager
+    jobmanager.heap.size: 2048m
+    taskmanager.heap.size: 4096m
+    taskmanager.numberOfTaskSlots: 2
+    parallelism.default: 4
+    state.backend: filesystem
+    state.checkpoints.dir: hdfs:///flink/checkpoints
+    state.savepoints.dir: hdfs:///flink/savepoints
+    execution.checkpointing.interval: 60000
+    execution.checkpointing.mode: EXACTLY_ONCE
+    execution.checkpointing.timeout: 120000
+    execution.checkpointing.min-pause: 30000
+    web.upload.dir: /opt/flink/usrlib
